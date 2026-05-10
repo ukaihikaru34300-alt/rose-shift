@@ -1,0 +1,1632 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ROSE シフト管理</title>
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+:root {
+  --bg: #0a0a0a;
+  --surface: #141414;
+  --surface2: #1c1c1c;
+  --surface3: #282828;
+  --border: rgba(255,255,255,0.07);
+  --border2: rgba(255,255,255,0.15);
+  --text: #f0ede8;
+  --text2: #7a7570;
+  --text3: #3a3530;
+  --rose: #c0181a;
+  --rose-dim: rgba(192,24,26,0.12);
+  --rose-mid: rgba(192,24,26,0.4);
+  --warn: #e07820;
+  --warn-dim: rgba(224,120,32,0.13);
+  --ok: #2a9d6a;
+  --ok-dim: rgba(42,157,106,0.12);
+  --r: 10px; --r-sm: 6px;
+}
+body {
+  font-family: 'Helvetica Neue','Hiragino Kaku Gothic ProN','Yu Gothic Medium',sans-serif;
+  background: var(--bg); color: var(--text);
+  min-height: 100vh; font-size: 15px;
+  -webkit-font-smoothing: antialiased;
+}
+.header {
+  position: sticky; top: 0; z-index: 50;
+  background: rgba(10,10,10,0.96); backdrop-filter: blur(16px);
+  border-bottom: 0.5px solid var(--border);
+  padding: 0 20px; height: 58px;
+  display: flex; align-items: center; justify-content: space-between;
+}
+.logo { font-size: 17px; font-weight: 600; letter-spacing: 0.1em; color: var(--rose); }
+.logo span { font-size: 11px; color: var(--text2); font-weight: 400; letter-spacing: 0.04em; margin-left: 8px; }
+.week-nav { display: flex; align-items: center; gap: 10px; }
+.week-nav button { background: var(--surface2); border: 0.5px solid var(--border); color: var(--text2); border-radius: var(--r-sm); padding: 5px 14px; cursor: pointer; font-size: 13px; }
+.week-label { font-size: 13px; color: var(--text); min-width: 155px; text-align: center; font-weight: 500; }
+.main { max-width: 980px; margin: 0 auto; padding: 20px 16px 80px; }
+
+.summary-row { display: grid; grid-template-columns: repeat(4,1fr); gap: 10px; margin-bottom: 18px; }
+.sum-card { background: var(--surface); border: 0.5px solid var(--border); border-radius: var(--r); padding: 14px 16px; position: relative; overflow: hidden; }
+.sum-card::before { content:''; position:absolute; top:0; left:0; right:0; height:2px; }
+.sum-card.c-rose::before { background: var(--rose); }
+.sum-card.c-warn::before { background: var(--warn); }
+.sum-card.c-ok::before   { background: var(--ok); }
+.sum-card.c-gray::before { background: var(--border2); }
+.sum-lbl { font-size: 11px; color: var(--text2); margin-bottom: 5px; }
+.sum-val { font-size: 24px; font-weight: 300; }
+.v-rose{color:var(--rose);} .v-warn{color:var(--warn);} .v-ok{color:var(--ok);}
+
+.alert-bar { border-radius: var(--r); padding: 11px 16px; margin-bottom: 16px; font-size: 13px; display: none; align-items: center; gap: 10px; }
+.alert-bar.show { display: flex; }
+.alert-bar.warn { background: var(--warn-dim); border: 0.5px solid rgba(224,120,32,0.4); color: var(--warn); }
+.alert-bar.ok   { background: var(--ok-dim);   border: 0.5px solid rgba(42,157,106,0.4);  color: var(--ok); }
+.alert-dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; flex-shrink: 0; }
+
+.shift-wrap { background: var(--surface); border: 0.5px solid var(--border); border-radius: var(--r); overflow: hidden; margin-bottom: 20px; }
+table { width: 100%; border-collapse: collapse; }
+th { padding: 9px 12px; font-size: 11px; font-weight: 500; color: var(--text2); border-bottom: 0.5px solid var(--border); background: var(--surface2); text-align: left; }
+td { padding: 10px 12px; border-bottom: 0.5px solid var(--border); vertical-align: middle; }
+tr:last-child td { border-bottom: none; }
+tr:hover td { background: rgba(255,255,255,0.015); }
+
+.day-cell { text-align: center; width: 72px; }
+.day-name { font-size: 15px; font-weight: 600; }
+.day-date { font-size: 11px; color: var(--text2); margin-top: 1px; }
+.day-sat .day-name { color: #6aabf0; }
+.day-sun .day-name { color: var(--rose); }
+
+.cast-list { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+.cast-tag { display: inline-flex; align-items: center; gap: 4px; background: var(--surface2); border: 0.5px solid var(--border2); border-radius: 6px; padding: 4px 8px 4px 10px; font-size: 12px; }
+.cast-name { font-weight: 500; }
+.cast-time { font-size: 11px; color: var(--text2); margin-left: 2px; }
+.cast-del { background: none; border: none; color: var(--text3); cursor: pointer; font-size: 15px; line-height: 1; padding: 0 0 0 2px; transition: color 0.15s; }
+.cast-del:hover { color: var(--rose); }
+.add-btn { background: none; border: 0.5px dashed var(--border2); color: var(--text3); border-radius: var(--r-sm); padding: 4px 10px; font-size: 12px; cursor: pointer; transition: all 0.15s; }
+.add-btn:hover { color: var(--text2); border-color: var(--border); }
+
+.count-cell { text-align: center; width: 70px; }
+.count-badge { display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; border-radius: 50%; font-size: 14px; font-weight: 600; }
+.c-ok   { background: var(--ok-dim);   color: var(--ok); }
+.c-warn { background: var(--warn-dim); color: var(--warn); }
+.c-zero { background: var(--rose-dim); color: var(--rose); }
+.need-cell { text-align: center; width: 58px; font-size: 12px; color: var(--text2); }
+
+.input-section { background: var(--surface); border: 0.5px solid var(--border); border-radius: var(--r); padding: 22px; }
+.input-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+.input-top h2 { font-size: 14px; font-weight: 500; }
+.tabs { display: flex; gap: 4px; }
+.tab { padding: 5px 14px; font-size: 12px; border-radius: var(--r-sm); border: 0.5px solid var(--border); background: none; color: var(--text2); cursor: pointer; font-family: inherit; }
+.tab.on { background: var(--rose); color: #fff; border-color: var(--rose); }
+
+.panel { display: none; }
+.panel.on { display: block; }
+
+textarea.paste { width: 100%; background: var(--surface2); border: 0.5px solid var(--border); border-radius: var(--r-sm); color: var(--text); font-size: 13px; padding: 13px; font-family: inherit; resize: vertical; min-height: 130px; outline: none; line-height: 1.8; transition: border-color 0.2s; }
+textarea.paste:focus { border-color: var(--rose-mid); }
+textarea.paste::placeholder { color: var(--text3); }
+
+.hint { font-size: 11px; color: var(--text2); margin-top: 10px; line-height: 2; }
+.hint .ex { display: block; border-left: 2px solid var(--rose-mid); padding-left: 10px; margin: 6px 0; font-size: 12px; color: var(--text2); line-height: 1.8; white-space: pre; }
+.hint code { background: var(--surface3); padding: 1px 6px; border-radius: 3px; font-family: monospace; color: var(--text); font-size: 11px; }
+
+.btn-row { display: flex; gap: 8px; margin-top: 14px; }
+.btn-primary { background: var(--rose); color: #fff; border: none; border-radius: var(--r-sm); padding: 10px 24px; font-size: 14px; font-weight: 500; cursor: pointer; font-family: inherit; }
+.btn-secondary { background: none; border: 0.5px solid var(--border); color: var(--text2); border-radius: var(--r-sm); padding: 10px 18px; font-size: 14px; cursor: pointer; font-family: inherit; }
+
+.manual-grid { display: grid; grid-template-columns: 100px 1fr 1.3fr auto; gap: 8px; align-items: center; }
+.manual-grid select, .manual-grid input { background: var(--surface2); border: 0.5px solid var(--border); border-radius: var(--r-sm); color: var(--text); font-size: 13px; padding: 9px 10px; font-family: inherit; outline: none; width: 100%; }
+.btn-madd { background: var(--rose); color: #fff; border: none; border-radius: var(--r-sm); padding: 9px 18px; font-size: 13px; cursor: pointer; font-family: inherit; white-space: nowrap; }
+
+.template-box { background: var(--surface2); border: 0.5px solid var(--border); border-radius: var(--r-sm); padding: 16px; }
+.template-box h4 { font-size: 12px; color: var(--text2); margin-bottom: 12px; }
+.tmpl-text { font-size: 12px; line-height: 2; color: var(--text); white-space: pre-wrap; font-family: monospace; }
+.copy-btn { margin-top: 12px; background: var(--surface3); border: 0.5px solid var(--border2); color: var(--text2); border-radius: var(--r-sm); padding: 6px 16px; font-size: 12px; cursor: pointer; font-family: inherit; }
+
+.overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.75); z-index: 200; align-items: center; justify-content: center; }
+.overlay.open { display: flex; }
+.modal { background: var(--surface); border: 0.5px solid var(--border2); border-radius: var(--r); padding: 24px; width: 100%; max-width: 380px; }
+.modal h3 { font-size: 15px; font-weight: 500; margin-bottom: 16px; }
+.modal label { display: block; font-size: 11px; color: var(--text2); margin-bottom: 5px; margin-top: 12px; }
+.modal input { width: 100%; background: var(--surface2); border: 0.5px solid var(--border); border-radius: var(--r-sm); color: var(--text); font-size: 14px; padding: 10px 12px; font-family: inherit; outline: none; }
+.modal input:focus { border-color: var(--rose-mid); }
+.time-row { display: grid; grid-template-columns: 1fr 20px 1fr; gap: 8px; align-items: center; }
+.time-sep { text-align: center; color: var(--text2); }
+.modal-actions { display: flex; gap: 8px; margin-top: 18px; }
+.m-cancel { flex:1; background: var(--surface2); border: 0.5px solid var(--border); color: var(--text2); border-radius: var(--r-sm); padding: 10px; font-size: 14px; cursor: pointer; font-family: inherit; }
+.m-ok { flex:2; background: var(--rose); border: none; color: #fff; border-radius: var(--r-sm); padding: 10px; font-size: 14px; cursor: pointer; font-family: inherit; }
+
+.toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); background: var(--surface2); border: 0.5px solid var(--border2); border-radius: var(--r); padding: 10px 22px; font-size: 13px; color: var(--text); display: none; z-index: 999; box-shadow: 0 8px 32px rgba(0,0,0,0.5); white-space: nowrap; }
+.toast.show { display: block; }
+
+/* ── Timeline ── */
+.view-toggle { display: flex; gap: 6px; margin-bottom: 14px; }
+.vt-btn { background: var(--surface); border: 0.5px solid var(--border); color: var(--text2); border-radius: var(--r-sm); padding: 5px 16px; font-size: 12px; cursor: pointer; font-family: inherit; transition: all 0.15s; }
+.vt-btn.on { background: var(--surface3); color: var(--text); border-color: var(--border2); }
+
+.view-toggle { display:flex; gap:6px; }
+.week-nav-inline { display:flex; align-items:center; gap:8px; }
+.week-nav-inline button { background:var(--surface2); border:0.5px solid var(--border); color:var(--text2); border-radius:var(--r-sm); padding:5px 14px; cursor:pointer; font-size:13px; transition:color 0.15s; }
+.week-nav-inline button:hover { color:var(--text); }
+.week-label-inline { font-size:13px; color:var(--text); font-weight:500; min-width:155px; text-align:center; }
+
+.timeline-wrap { background: var(--surface); border: 0.5px solid var(--border); border-radius: var(--r); overflow: hidden; margin-bottom: 20px; display: none; }
+.timeline-wrap.show { display: block; }
+.shift-wrap.hidden { display: none; }
+
+.tl-header { display: grid; border-bottom: 0.5px solid var(--border); background: var(--surface2); }
+.tl-day-label { font-size: 11px; color: var(--text2); padding: 8px 10px; font-weight: 500; border-right: 0.5px solid var(--border); min-width: 80px; }
+.tl-hours { display: flex; flex: 1; overflow: hidden; }
+.tl-hour { flex: 1; font-size: 10px; color: var(--text3); text-align: center; padding: 8px 0; border-right: 0.5px solid var(--border); }
+.tl-hour:last-child { border-right: none; }
+
+.tl-row { display: flex; align-items: center; border-bottom: 0.5px solid var(--border); min-height: 44px; }
+.tl-row:last-child { border-bottom: none; }
+.tl-row:hover { background: rgba(255,255,255,0.015); }
+.tl-day { min-width: 80px; padding: 8px 10px; border-right: 0.5px solid var(--border); flex-shrink: 0; }
+.tl-day .dn { font-size: 13px; font-weight: 600; }
+.tl-day .dd { font-size: 11px; color: var(--text2); }
+.tl-day.day-sat .dn { color: #6aabf0; }
+.tl-day.day-sun .dn { color: var(--rose); }
+.tl-canvas { flex: 1; position: relative; height: 44px; overflow: hidden; }
+.tl-grid-line { position: absolute; top: 0; bottom: 0; width: 0.5px; background: var(--border); }
+.tl-bar {
+  position: absolute; top: 6px; bottom: 6px;
+  border-radius: 4px; display: flex; align-items: center;
+  padding: 0 6px; font-size: 11px; font-weight: 500;
+  overflow: hidden; white-space: nowrap;
+  cursor: default; transition: opacity 0.15s;
+}
+.tl-bar:hover { opacity: 0.85; }
+.tl-bar-name { font-weight: 600; margin-right: 3px; }
+.tl-bar-time { opacity: 0.75; font-size: 10px; }
+.tl-no-time { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 0 8px; }
+.tl-dot-tag { font-size: 11px; color: var(--text2); display: flex; align-items: center; gap: 3px; }
+.tl-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--text3); flex-shrink: 0; }
+.tl-shortage { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); font-size: 10px; color: var(--warn); background: var(--warn-dim); border-radius: 99px; padding: 2px 7px; white-space: nowrap; }
+
+/* bar color palette */
+.bc0{background:rgba(192,24,26,0.25);color:#e88;border:0.5px solid rgba(192,24,26,0.4);}
+.bc1{background:rgba(42,120,200,0.22);color:#7ab;border:0.5px solid rgba(42,120,200,0.4);}
+.bc2{background:rgba(42,157,106,0.22);color:#6ca;border:0.5px solid rgba(42,157,106,0.4);}
+.bc3{background:rgba(180,100,200,0.22);color:#caa;border:0.5px solid rgba(180,100,200,0.4);}
+.bc4{background:rgba(200,160,40,0.22);color:#cc9;border:0.5px solid rgba(200,160,40,0.4);}
+.bc5{background:rgba(40,180,200,0.22);color:#7cc;border:0.5px solid rgba(40,180,200,0.4);}
+.bc6{background:rgba(220,100,60,0.22);color:#eb9;border:0.5px solid rgba(220,100,60,0.4);}
+.bc7{background:rgba(100,140,220,0.22);color:#aac;border:0.5px solid rgba(100,140,220,0.4);}
+/* 面接バー固定色 */
+.tl-bar-interview { background:rgba(140,80,200,0.28); color:#c8a0f0; border:0.5px solid rgba(140,80,200,0.5); }
+
+/* 面接管理パネル */
+.interview-list { display:flex; flex-direction:column; gap:6px; margin-bottom:16px; }
+.interview-item { display:flex; align-items:center; gap:10px; background:var(--surface2); border:0.5px solid var(--border); border-radius:var(--r-sm); padding:9px 13px; }
+.interview-dot { width:8px; height:8px; border-radius:50%; background:#c8a0f0; flex-shrink:0; }
+.interview-date { font-size:12px; color:var(--text2); min-width:60px; flex-shrink:0; }
+.interview-time { font-size:13px; font-weight:500; min-width:90px; flex-shrink:0; }
+.interview-name { font-size:13px; flex:1; }
+.interview-del { background:none; border:none; color:var(--text3); cursor:pointer; font-size:16px; padding:0; transition:color 0.15s; }
+.interview-del:hover { color:var(--rose); }
+.interview-empty { font-size:13px; color:var(--text3); padding:12px 0; text-align:center; }
+.interview-add-form { background:var(--surface2); border:0.5px solid var(--border); border-radius:var(--r-sm); padding:14px; }
+.interview-add-title { font-size:12px; color:var(--text2); margin-bottom:10px; }
+.interview-add-row { display:flex; gap:8px; flex-wrap:wrap; align-items:flex-end; }
+.interview-add-row input, .interview-add-row select { background:var(--surface3); border:0.5px solid var(--border); border-radius:var(--r-sm); color:var(--text); font-size:13px; padding:8px 10px; font-family:inherit; outline:none; }
+.interview-add-row input:focus, .interview-add-row select:focus { border-color:rgba(140,80,200,0.5); }
+
+/* ── Cast Management ── */
+.cast-mgmt-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(180px,1fr)); gap:8px; margin-bottom:16px; }
+.cast-card-mgmt { background:var(--surface2); border:0.5px solid var(--border); border-radius:var(--r-sm); padding:12px 14px; display:flex; align-items:center; gap:10px; }
+.cast-card-avatar { width:36px; height:36px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:13px; font-weight:600; flex-shrink:0; }
+.cast-card-info { flex:1; min-width:0; }
+.cast-card-name { font-size:13px; font-weight:500; }
+.cast-card-sub { font-size:11px; color:var(--text2); margin-top:1px; }
+.cast-card-del { background:none; border:none; color:var(--text3); cursor:pointer; font-size:16px; padding:0; transition:color 0.15s; }
+.cast-card-del:hover { color:var(--rose); }
+.cast-add-form { background:var(--surface2); border:0.5px solid var(--border); border-radius:var(--r-sm); padding:14px; }
+.cast-add-title { font-size:12px; color:var(--text2); margin-bottom:10px; }
+.cast-add-row { display:flex; gap:8px; flex-wrap:wrap; align-items:flex-end; }
+.cast-add-row input { background:var(--surface3); border:0.5px solid var(--border); border-radius:var(--r-sm); color:var(--text); font-size:13px; padding:8px 10px; font-family:inherit; outline:none; flex:1; min-width:100px; }
+.cast-add-row input:focus { border-color:var(--rose-mid); }
+.cast-empty { font-size:13px; color:var(--text3); padding:12px 0; text-align:center; }
+.cast-card-mgmt { cursor:default; transition:opacity 0.15s, box-shadow 0.15s; }
+.cast-card-mgmt.dragging { opacity:0.4; }
+.cast-card-mgmt.drag-over { box-shadow:0 0 0 1.5px var(--rose); }
+.drag-handle { color:var(--text3); cursor:grab; font-size:16px; flex-shrink:0; padding:0 2px; user-select:none; }
+.drag-handle:active { cursor:grabbing; }
+.badge-status { font-size:10px; padding:1px 6px; border-radius:99px; }
+.badge-active { background:var(--ok-dim); color:var(--ok); border:0.5px solid rgba(42,157,106,0.3); }
+.badge-trial  { background:rgba(201,169,110,0.15); color:#c9a96e; border:0.5px solid rgba(201,169,110,0.4); }
+.badge-named  { background:rgba(42,120,200,0.15); color:#7ab0e0; border:0.5px solid rgba(42,120,200,0.4); }
+.badge-rest   { background:var(--surface3); color:var(--text2); border:0.5px solid var(--border); }
+
+/* ── Quick Week Input ── */
+.quick-top { display:flex; gap:12px; align-items:flex-end; margin-bottom:14px; flex-wrap:wrap; }
+.quick-label { display:block; font-size:11px; color:var(--text2); margin-bottom:5px; letter-spacing:0.04em; }
+.quick-name-input { background:var(--surface2); border:0.5px solid var(--border); border-radius:var(--r-sm); color:var(--text); font-size:14px; padding:9px 12px; font-family:inherit; outline:none; width:150px; transition:border-color 0.2s; }
+.quick-name-input:focus { border-color:var(--rose-mid); }
+.quick-name-wrap { display:flex; flex-direction:column; }
+
+/* モード切替 */
+.quick-mode-tabs { display:flex; gap:4px; margin-bottom:12px; }
+.qm-btn { padding:4px 14px; font-size:12px; border-radius:var(--r-sm); border:0.5px solid var(--border); background:none; color:var(--text2); cursor:pointer; font-family:inherit; transition:all 0.15s; }
+.qm-btn.on { background:var(--surface3); color:var(--text); border-color:var(--border2); }
+
+/* プリセット時間帯 */
+.time-presets { display:flex; gap:5px; flex-wrap:wrap; margin-bottom:4px; }
+.preset-label { font-size:11px; color:var(--text2); margin-bottom:4px; letter-spacing:0.04em; }
+.time-preset-btn { background:var(--surface3); border:0.5px solid var(--border); color:var(--text2); border-radius:4px; padding:3px 10px; font-size:11px; cursor:pointer; font-family:inherit; transition:all 0.15s; white-space:nowrap; }
+.time-preset-btn:hover { border-color:var(--rose-mid); color:var(--rose); }
+
+.quick-days { display:flex; flex-direction:column; gap:5px; }
+.quick-day-row { display:flex; align-items:center; gap:8px; background:var(--surface2); border:0.5px solid var(--border); border-radius:var(--r-sm); padding:7px 10px; transition:border-color 0.15s; }
+.quick-day-row:focus-within { border-color:var(--border2); }
+.quick-day-row.has-time { border-color:var(--rose-mid); background:var(--rose-dim); }
+.quick-day-name { font-size:13px; font-weight:600; width:18px; flex-shrink:0; }
+.quick-day-name.sat { color:#6aabf0; }
+.quick-day-name.sun { color:var(--rose); }
+.quick-day-date { font-size:12px; color:var(--text2); width:44px; flex-shrink:0; }
+
+/* 時間セレクタ */
+.time-selector { flex:1; display:flex; align-items:center; gap:6px; min-width:0; }
+.time-sel { background:var(--surface3); border:0.5px solid var(--border); border-radius:4px; color:var(--text); font-size:12px; padding:3px 6px; font-family:inherit; outline:none; cursor:pointer; transition:border-color 0.2s; }
+.time-sel:focus { border-color:var(--rose-mid); }
+.time-sep-txt { color:var(--text2); font-size:13px; flex-shrink:0; }
+.time-custom-input { width:90px; background:transparent; border:none; border-bottom:0.5px solid var(--border2); color:var(--text2); font-size:11px; padding:2px 4px; font-family:inherit; outline:none; display:none; }
+.time-custom-input.show { display:inline-block; }
+
+.quick-time-clear { background:none; border:none; color:var(--text3); cursor:pointer; font-size:16px; padding:0; line-height:1; flex-shrink:0; display:none; }
+.quick-day-row.has-time .quick-time-clear { display:block; color:var(--rose); }
+
+/* ── Fixed Shift ── */
+.fixed-header { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; margin-bottom:16px; }
+.fixed-desc { font-size:12px; color:var(--text2); line-height:1.7; flex:1; }
+.btn-apply-fixed { background:var(--ok); color:#fff; border:none; border-radius:var(--r-sm); padding:9px 18px; font-size:13px; font-weight:500; cursor:pointer; font-family:inherit; white-space:nowrap; flex-shrink:0; transition:opacity 0.2s; }
+.btn-apply-fixed:hover { opacity:0.85; }
+
+.fixed-item { display:flex; align-items:center; gap:10px; padding:11px 14px; background:var(--surface2); border:0.5px solid var(--border); border-radius:var(--r-sm); margin-bottom:6px; }
+.fixed-item-name { font-size:14px; font-weight:500; min-width:60px; }
+.fixed-item-days { display:flex; gap:4px; flex-wrap:wrap; }
+.fixed-day-tag { background:var(--rose-dim); color:var(--rose); border:0.5px solid var(--rose-mid); border-radius:4px; padding:2px 7px; font-size:12px; font-weight:500; }
+.fixed-item-time { font-size:12px; color:var(--text2); flex:1; }
+.fixed-item-del { background:none; border:none; color:var(--text3); cursor:pointer; font-size:18px; padding:0; margin-left:auto; transition:color 0.15s; }
+.fixed-item-del:hover { color:var(--rose); }
+.fixed-empty { font-size:13px; color:var(--text3); padding:16px 0; text-align:center; }
+
+.fixed-add-form { margin-top:16px; padding-top:16px; border-top:0.5px solid var(--border); }
+.fixed-form-title { font-size:12px; color:var(--text2); margin-bottom:10px; }
+.fixed-form-row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+.fixed-form-row input[type=text] { background:var(--surface2); border:0.5px solid var(--border); border-radius:var(--r-sm); color:var(--text); font-size:13px; padding:9px 10px; font-family:inherit; outline:none; }
+#fx-name { width:120px; }
+#fx-time { width:150px; }
+.fx-days { display:flex; gap:4px; }
+.fx-day-chk { display:flex; align-items:center; gap:3px; background:var(--surface2); border:0.5px solid var(--border); border-radius:4px; padding:5px 8px; font-size:12px; cursor:pointer; user-select:none; transition:all 0.15s; }
+.fx-day-chk:has(input:checked) { background:var(--rose-dim); border-color:var(--rose-mid); color:var(--rose); }
+.fx-day-chk input { display:none; }
+
+/* ── Login Screen ── */
+.login-screen {
+  position:fixed; inset:0; z-index:9999;
+  background:#0a0a0a;
+  display:flex; align-items:center; justify-content:center;
+  flex-direction:column;
+}
+.login-bg {
+  position:absolute; inset:0; overflow:hidden; pointer-events:none;
+}
+.login-bg-rose {
+  position:absolute; top:-60px; right:-60px;
+  width:320px; height:320px; opacity:0.06;
+  background: radial-gradient(circle, #c0181a 0%, transparent 70%);
+  border-radius:50%;
+}
+.login-bg-rose2 {
+  position:absolute; bottom:-80px; left:-80px;
+  width:400px; height:400px; opacity:0.04;
+  background: radial-gradient(circle, #c0181a 0%, transparent 70%);
+  border-radius:50%;
+}
+.login-card {
+  position:relative; z-index:1;
+  width:100%; max-width:360px;
+  padding:48px 40px 40px;
+}
+.login-logo {
+  text-align:center; margin-bottom:36px;
+}
+.login-logo-mark {
+  font-size:36px; font-weight:700; letter-spacing:0.2em;
+  color:#fff; line-height:1;
+}
+.login-logo-mark span { color:var(--rose); }
+.login-logo-sub {
+  font-size:10px; letter-spacing:0.25em; color:var(--text2);
+  margin-top:6px; text-transform:uppercase;
+}
+.login-divider {
+  width:32px; height:1px; background:var(--rose);
+  margin:16px auto;
+}
+.login-form-group { margin-bottom:16px; }
+.login-form-group label {
+  display:block; font-size:10px; color:var(--text2);
+  letter-spacing:0.12em; text-transform:uppercase; margin-bottom:7px;
+}
+.login-input {
+  width:100%;
+  background:rgba(255,255,255,0.04);
+  border:0.5px solid rgba(255,255,255,0.12);
+  border-radius:4px;
+  color:#fff; font-size:15px;
+  padding:13px 16px;
+  font-family:inherit; outline:none;
+  transition:border-color 0.2s, background 0.2s;
+  letter-spacing:0.04em;
+}
+.login-input:focus {
+  border-color:rgba(192,24,26,0.6);
+  background:rgba(255,255,255,0.06);
+}
+.login-input::placeholder { color:rgba(255,255,255,0.15); }
+.login-btn {
+  width:100%; margin-top:8px;
+  background:var(--rose); color:#fff; border:none;
+  border-radius:4px; padding:14px;
+  font-size:14px; font-weight:500; letter-spacing:0.1em;
+  cursor:pointer; font-family:inherit;
+  transition:opacity 0.2s;
+  text-transform:uppercase;
+}
+.login-btn:hover { opacity:0.85; }
+.login-error {
+  font-size:12px; color:var(--rose);
+  text-align:center; margin-top:14px;
+  min-height:18px; letter-spacing:0.04em;
+}
+.login-footer {
+  text-align:center; margin-top:32px;
+  font-size:10px; color:var(--text3); letter-spacing:0.08em;
+}
+
+/* ── View-only mode ── */
+.view-only-bar {
+  display:none; position:sticky; top:58px; z-index:40;
+  background:rgba(224,120,32,0.12);
+  border-bottom:0.5px solid rgba(224,120,32,0.3);
+  padding:7px 20px;
+  display:flex; align-items:center; justify-content:space-between;
+  font-size:12px; color:var(--warn);
+}
+.view-only-bar.hidden { display:none; }
+.logout-btn {
+  background:none; border:0.5px solid rgba(224,120,32,0.4);
+  color:var(--warn); border-radius:4px; padding:3px 12px;
+  font-size:11px; cursor:pointer; font-family:inherit;
+}
+</style>
+</head>
+<body>
+
+<!-- Login Screen -->
+<div class="login-screen" id="login-screen">
+  <div class="login-bg">
+    <div class="login-bg-rose"></div>
+    <div class="login-bg-rose2"></div>
+  </div>
+  <div class="login-card">
+    <div class="login-logo">
+      <div class="login-logo-mark">R<span>O</span>SE</div>
+      <div class="login-divider"></div>
+      <div class="login-logo-sub">Shift Management System</div>
+    </div>
+    <div class="login-form-group">
+      <label>ID</label>
+      <input class="login-input" id="login-id" type="text" placeholder="ID を入力" autocomplete="username" onkeydown="if(event.key==='Enter')document.getElementById('login-pw').focus()">
+    </div>
+    <div class="login-form-group">
+      <label>Password</label>
+      <input class="login-input" id="login-pw" type="password" placeholder="パスワードを入力" autocomplete="current-password" onkeydown="if(event.key==='Enter')doLogin()">
+    </div>
+    <button class="login-btn" onclick="doLogin()">LOGIN</button>
+    <div class="login-error" id="login-error"></div>
+    <div class="login-footer">ROSE GIRLS BAR LOUNGE</div>
+  </div>
+</div>
+
+<!-- View-only bar -->
+<div class="view-only-bar hidden" id="view-only-bar">
+  <span>👁 閲覧モード — 編集はできません</span>
+  <button class="logout-btn" onclick="doLogout()">ログアウト</button>
+</div>
+
+<div class="header">
+  <div class="logo">ROSE <span>シフト管理</span></div>
+  <div id="admin-badge" style="display:none;font-size:11px;color:var(--ok);background:var(--ok-dim);border:0.5px solid rgba(42,157,106,0.3);border-radius:99px;padding:3px 10px;">管理者</div>
+  <div style="display:flex;align-items:center;gap:10px;">
+    <div class="week-nav">
+      <button onclick="changeWeek(-1)">◀</button>
+      <div class="week-label" id="week-label"></div>
+      <button onclick="changeWeek(1)">▶</button>
+    </div>
+    <button id="header-logout-btn" onclick="doLogout()" style="display:none;background:none;border:0.5px solid var(--border);color:var(--text2);border-radius:var(--r-sm);padding:5px 12px;font-size:12px;cursor:pointer;font-family:inherit;">ログアウト</button>
+  </div>
+</div>
+
+<div class="main">
+  <div class="summary-row">
+    <div class="sum-card c-rose"><div class="sum-lbl">欠員日数（0人）</div><div class="sum-val v-rose" id="s-zero">—</div></div>
+    <div class="sum-card c-warn"><div class="sum-lbl">人数不足の日</div><div class="sum-val v-warn" id="s-warn">—</div></div>
+    <div class="sum-card c-ok">  <div class="sum-lbl">充足日数</div><div class="sum-val v-ok"   id="s-ok">—</div></div>
+    <div class="sum-card c-gray"><div class="sum-lbl">週のべ出勤人数</div><div class="sum-val" id="s-total">—</div></div>
+  </div>
+
+  <div class="alert-bar" id="alert-bar">
+    <div class="alert-dot"></div><span id="alert-text"></span>
+  </div>
+
+  <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;">
+    <div class="view-toggle" style="margin-bottom:0;">
+      <button class="vt-btn on" id="vt-table"    onclick="switchView('table')">シフト一覧</button>
+      <button class="vt-btn"    id="vt-timeline" onclick="switchView('timeline')">タイムライン</button>
+    </div>
+    <div class="week-nav-inline">
+      <button onclick="changeWeek(-1)">◀</button>
+      <div class="week-label-inline" id="week-label-sub"></div>
+      <button onclick="changeWeek(1)">▶</button>
+    </div>
+  </div>
+
+  <div class="shift-wrap" id="view-table">
+    <table>
+      <thead><tr>
+        <th style="text-align:center;width:72px">日付</th>
+        <th>出勤キャスト・時間</th>
+        <th style="text-align:center;width:70px">人数</th>
+        <th style="text-align:center;width:60px">必要</th>
+      </tr></thead>
+      <tbody id="tbody"></tbody>
+    </table>
+  </div>
+
+  <div class="timeline-wrap" id="view-timeline">
+    <div id="tl-inner"></div>
+  </div>
+
+  <div class="input-section">
+    <div class="input-top">
+      <h2>シフト入力</h2>
+      <div class="tabs">
+        <button class="tab on" id="tab-paste"   onclick="switchTab('paste')">LINEコピペ</button>
+        <button class="tab"    id="tab-quick"   onclick="switchTab('quick')">週間入力</button>
+        <button class="tab"    id="tab-manual"  onclick="switchTab('manual')">手動入力</button>
+        <button class="tab"    id="tab-tmpl"    onclick="switchTab('tmpl')">送信テンプレ</button>
+        <button class="tab"    id="tab-fixed"   onclick="switchTab('fixed')">固定シフト</button>
+        <button class="tab"    id="tab-casts"      onclick="switchTab('casts')">キャスト管理</button>
+        <button class="tab"    id="tab-interview"  onclick="switchTab('interview')">面接予定</button>
+      </div>
+    </div>
+
+    <div class="panel on" id="panel-paste">
+      <textarea class="paste" id="paste-in" placeholder="LINEのテキストをそのままここにコピペしてください"></textarea>
+      <div class="hint">
+        <strong>読み取れるフォーマット例：</strong>
+        <span class="ex">さくら
+16日 19時〜24時
+17日 20時〜25時</span>
+        <span class="ex">みく 18日19:00〜24:00  20日18時〜23時</span>
+        <span class="ex">あおい 月水金 20時〜25時</span>
+        日付は <code>16日</code> <code>6/16</code>、曜日は <code>月火水</code>、時間は <code>19時〜24時</code> <code>19:00〜24:00</code> など自由形式でOKです。
+      </div>
+      <div class="btn-row">
+        <button class="btn-primary" onclick="parsePaste()">シフトに反映</button>
+        <button class="btn-secondary" onclick="clearWeek()">今週をリセット</button>
+      </div>
+    </div>
+
+    <div class="panel" id="panel-quick">
+      <div class="quick-top">
+        <div class="quick-name-wrap">
+          <label class="quick-label">キャスト名</label>
+          <select id="q-name-sel" class="quick-name-input" style="cursor:pointer" onchange="document.getElementById('q-name').value=this.value;renderQuickDays()">
+            <option value="">キャストを選択</option>
+          </select>
+          <input id="q-name" type="hidden">
+        </div>
+        <div style="display:flex;flex-direction:column;gap:4px;">
+          <label class="quick-label">表示期間</label>
+          <div class="quick-mode-tabs">
+            <button class="qm-btn on" id="qm-week"  onclick="setQuickMode('week')">今週（7日）</button>
+            <button class="qm-btn"    id="qm-month" onclick="setQuickMode('month')">今月（1ヶ月）</button>
+          </div>
+        </div>
+        <button class="btn-primary" onclick="applyQuick()" style="height:38px;align-self:flex-end;">反映する</button>
+      </div>
+      <div class="preset-label">よく使う時間帯をクリックで一括入力：</div>
+      <div class="time-presets" id="time-presets">
+        <button class="time-preset-btn" onclick="applyPreset('18:00〜23:00')">18〜23時</button>
+        <button class="time-preset-btn" onclick="applyPreset('18:00〜24:00')">18〜24時</button>
+        <button class="time-preset-btn" onclick="applyPreset('19:00〜24:00')">19〜24時</button>
+        <button class="time-preset-btn" onclick="applyPreset('19:00〜25:00')">19〜25時</button>
+        <button class="time-preset-btn" onclick="applyPreset('20:00〜24:00')">20〜24時</button>
+        <button class="time-preset-btn" onclick="applyPreset('20:00〜25:00')">20〜25時</button>
+        <button class="time-preset-btn" onclick="applyPreset('21:00〜26:00')">21〜翌2時</button>
+      </div>
+      <div style="height:10px"></div>
+      <div id="quick-days-form"></div>
+      <div class="hint" style="margin-top:10px">出勤する日だけ時間を選択。空欄の日はスキップされます。</div>
+    </div>
+
+    <div class="panel" id="panel-manual">
+      <div class="manual-grid">
+        <select id="m-day">
+          <option value="">曜日</option>
+          <option>月</option><option>火</option><option>水</option><option>木</option>
+          <option>金</option><option>土</option><option>日</option>
+        </select>
+        <select id="m-name-sel" style="background:var(--surface2);border:0.5px solid var(--border);border-radius:var(--r-sm);color:var(--text);font-size:13px;padding:9px 10px;font-family:inherit;outline:none;" onchange="document.getElementById('m-name').value=this.value">
+          <option value="">キャストを選択</option>
+        </select>
+        <input id="m-name" type="hidden">
+        <input id="m-time" type="text" placeholder="時間（例：19時〜24時）" onkeydown="if(event.key==='Enter')addManual()">
+        <button class="btn-madd" onclick="addManual()">追加</button>
+      </div>
+      <div class="hint" style="margin-top:10px">曜日・名前を選んでEnter。時間は空欄でもOKです。</div>
+    </div>
+
+    <div class="panel" id="panel-tmpl">
+      <div class="template-box">
+        <h4>▼ キャストに送るシフト希望収集テンプレ（コピーしてLINEに貼り付け）</h4>
+        <div class="tmpl-text" id="tmpl-text"></div>
+        <button class="copy-btn" onclick="copyTemplate()">テキストをコピー</button>
+      </div>
+      <div class="hint" style="margin-top:12px">このフォーマットで返信してもらうと自動で読み取れます。返信テキストを「LINEコピペ」タブに貼り付けてください。</div>
+    </div>
+
+    <div class="panel" id="panel-fixed">
+      <div class="fixed-header">
+        <div class="fixed-desc">毎週同じ曜日・時間で出勤するキャストを登録しておくと、週ごとにワンクリックで一括反映できます。</div>
+        <button class="btn-apply-fixed" onclick="applyFixed()">📅 今週に一括反映</button>
+      </div>
+      <div id="fixed-list"></div>
+      <div class="fixed-add-form">
+        <div class="fixed-form-title">＋ 固定シフトを追加</div>
+        <div class="fixed-form-row">
+          <select id="fx-name-sel" style="background:var(--surface2);border:0.5px solid var(--border);border-radius:var(--r-sm);color:var(--text);font-size:13px;padding:8px 10px;font-family:inherit;outline:none;" onchange="document.getElementById('fx-name').value=this.value">
+            <option value="">キャストを選択</option>
+          </select>
+          <input id="fx-name" type="hidden">
+          <div class="fx-days">
+            <label class="fx-day-chk" id="fxd-月"><input type="checkbox" value="月">月</label>
+            <label class="fx-day-chk" id="fxd-火"><input type="checkbox" value="火">火</label>
+            <label class="fx-day-chk" id="fxd-水"><input type="checkbox" value="水">水</label>
+            <label class="fx-day-chk" id="fxd-木"><input type="checkbox" value="木">木</label>
+            <label class="fx-day-chk" id="fxd-金"><input type="checkbox" value="金">金</label>
+            <label class="fx-day-chk" id="fxd-土"><input type="checkbox" value="土">土</label>
+            <label class="fx-day-chk" id="fxd-日"><input type="checkbox" value="日">日</label>
+          </div>
+          <input id="fx-time" type="text" placeholder="時間（例：19時〜24時）">
+          <button class="btn-madd" onclick="addFixed()">登録</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel" id="panel-casts">
+      <div id="cast-mgmt-list"></div>
+      <div class="cast-add-form">
+        <div class="cast-add-title">＋ キャストを追加</div>
+        <div class="cast-add-row">
+          <input id="cm-name" type="text" placeholder="源氏名（例：さくら）" onkeydown="if(event.key==='Enter')addCastMgmt()">
+          <input id="cm-area" type="text" placeholder="住まい（例：本厚木）" onkeydown="if(event.key==='Enter')addCastMgmt()">
+          <button class="btn-madd" onclick="addCastMgmt()">追加</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel" id="panel-interview">
+      <div id="interview-list"></div>
+      <div class="interview-add-form">
+        <div class="interview-add-title">＋ 面接予定を追加</div>
+        <div class="interview-add-row">
+          <input id="iv-date" type="date">
+          <select id="iv-start">
+            <option value="">開始時間</option>
+            <option>17:00</option><option>17:30</option>
+            <option>18:00</option><option>18:30</option>
+            <option>19:00</option><option>19:30</option>
+            <option>20:00</option><option>20:30</option>
+            <option>21:00</option><option>21:30</option>
+            <option>22:00</option>
+          </select>
+          <select id="iv-end">
+            <option value="">終了時間</option>
+            <option>17:30</option><option>18:00</option>
+            <option>18:30</option><option>19:00</option>
+            <option>19:30</option><option>20:00</option>
+            <option>20:30</option><option>21:00</option>
+            <option>21:30</option><option>22:00</option>
+            <option>22:30</option><option>23:00</option>
+          </select>
+          <input id="iv-name" type="text" placeholder="応募者名（例：あやか）" style="flex:1;min-width:120px;" onkeydown="if(event.key==='Enter')addInterview()">
+          <button class="btn-madd" onclick="addInterview()">追加</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 追加モーダル -->
+<div class="overlay" id="modal">
+  <div class="modal">
+    <h3 id="modal-title">キャストを追加</h3>
+    <label>名前</label>
+    <select id="modal-name-sel" style="width:100%;background:var(--surface2);border:0.5px solid var(--border);border-radius:var(--r-sm);color:var(--text);font-size:14px;padding:10px 12px;font-family:inherit;outline:none;margin-bottom:0;" onchange="document.getElementById('modal-name').value=this.value">
+      <option value="">キャストを選択</option>
+    </select>
+    <input id="modal-name" type="hidden">
+    <label>時間（任意）</label>
+    <div class="time-row">
+      <input id="modal-start" type="text" placeholder="19時 / 19:00">
+      <div class="time-sep">〜</div>
+      <input id="modal-end"   type="text" placeholder="24時 / 24:00">
+    </div>
+    <div class="modal-actions">
+      <button class="m-cancel" onclick="closeModal()">キャンセル</button>
+      <button class="m-ok"     onclick="modalOk()">追加</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// ── Auth ──
+// ※このファイルを直接開ける人はソースを見られます。
+//   一般スタッフの誤操作防止が目的です。
+const AUTH_ACCOUNTS = [
+  { id: 'rose_admin', pw: 'rose2024admin', role: 'admin' },
+  { id: 'rose_staff', pw: 'rose2024view',  role: 'viewer' },
+];
+const AUTH_SESSION = 'rose_auth_session';
+let currentRole = null; // 'admin' | 'viewer'
+
+function doLogin(){
+  const id = document.getElementById('login-id').value.trim();
+  const pw = document.getElementById('login-pw').value;
+  const acc = AUTH_ACCOUNTS.find(a=>a.id===id && a.pw===pw);
+  if(!acc){
+    document.getElementById('login-error').textContent = 'IDまたはパスワードが正しくありません';
+    document.getElementById('login-pw').value='';
+    return;
+  }
+  sessionStorage.setItem(AUTH_SESSION, acc.role);
+  applyRole(acc.role);
+}
+
+function doLogout(){
+  sessionStorage.removeItem(AUTH_SESSION);
+  currentRole=null;
+  document.getElementById('login-screen').style.display='flex';
+  document.getElementById('login-id').value='';
+  document.getElementById('login-pw').value='';
+  document.getElementById('login-error').textContent='';
+}
+
+function applyRole(role){
+  currentRole = role;
+  document.getElementById('login-screen').style.display='none';
+  const isAdmin = role==='admin';
+
+  // 閲覧バー
+  document.getElementById('view-only-bar').classList.toggle('hidden', isAdmin);
+  // 管理者バッジ
+  document.getElementById('admin-badge').style.display = isAdmin?'block':'none';
+  // ヘッダーログアウト
+  document.getElementById('header-logout-btn').style.display = isAdmin?'block':'none';
+
+  // 編集UI の有効/無効
+  setEditMode(isAdmin);
+}
+
+function setEditMode(enabled){
+  // 編集系ボタン・入力を無効化
+  const editSelectors = [
+    '.btn-add', '.btn-primary', '.btn-madd', '.btn-apply-fixed',
+    '.btn-apply-fixed', '.cast-card-del', '.cast-card-mgmt .badge-status',
+    '.interview-del', '.fixed-item-del', '.visit-del',
+    '.add-btn', '.cast-del', '.quick-time-clear',
+    'textarea.paste', '.login-btn',
+    '#panel-paste', '#panel-quick', '#panel-manual',
+    '#panel-fixed .fixed-add-form', '#panel-casts .cast-add-form',
+    '#panel-interview .interview-add-form',
+  ];
+  if(!enabled){
+    // 入力タブを非表示（LINEコピペ・週間入力・手動入力・テンプレ・固定・キャスト追加フォーム）
+    ['tab-paste','tab-quick','tab-manual','tab-tmpl','tab-fixed'].forEach(id=>{
+      const el=document.getElementById(id);
+      if(el) el.style.display='none';
+    });
+    // 編集ボタン類を全部無効
+    document.querySelectorAll(
+      '.btn-add,.btn-primary,.btn-madd,.btn-apply-fixed,.cast-card-del,.interview-del,.fixed-item-del,.add-btn,.cast-del,.quick-time-clear,.cast-card-mgmt .badge-status'
+    ).forEach(el=>{ el.disabled=true; el.style.pointerEvents='none'; el.style.opacity='0.3'; });
+    // 削除ボタン非表示
+    document.querySelectorAll('.cast-card-del,.interview-del,.fixed-item-del,.cast-del,.visit-del').forEach(el=>el.style.display='none');
+    // 入力タブが非表示になったのでtmplかfixedを表示
+    switchTab('casts');
+  } else {
+    // 管理者：全タブ表示
+    ['tab-paste','tab-quick','tab-manual','tab-tmpl','tab-fixed'].forEach(id=>{
+      const el=document.getElementById(id);
+      if(el) el.style.display='';
+    });
+    document.querySelectorAll(
+      '.btn-add,.btn-primary,.btn-madd,.btn-apply-fixed,.cast-card-del,.interview-del,.fixed-item-del,.add-btn,.cast-del,.quick-time-clear'
+    ).forEach(el=>{ el.disabled=false; el.style.pointerEvents=''; el.style.opacity=''; });
+    document.querySelectorAll('.cast-card-del,.interview-del,.fixed-item-del,.cast-del,.visit-del').forEach(el=>el.style.display='');
+  }
+}
+
+function checkSession(){
+  const role = sessionStorage.getItem(AUTH_SESSION);
+  if(role){ applyRole(role); }
+  // セッションなし→ログイン画面表示（初期状態）
+}
+
+const STORE       = 'rose_shift_v2';
+const STORE_FIXED = 'rose_fixed_v1';
+const STORE_CASTS     = 'rose_casts_v1';
+const STORE_INTERVIEW = 'rose_interview_v1';
+const DAYS     = ['月','火','水','木','金','土','日'];
+const REQUIRED = {月:4,火:4,水:4,木:4,金:6,土:6,日:4};
+
+let weekStart = getMonday(new Date());
+let data = {};
+let fixedData = []; // [{id, name, days:[], time}]
+let castList = []; // [{id, name, area, status:'active'|'trial'|'rest'}]
+let interviewList = []; // [{id, date, start, end, name}]
+let modalKey = null;
+
+function load(){
+  try{ data=JSON.parse(localStorage.getItem(STORE))||{}; }catch{ data={}; }
+  try{ fixedData=JSON.parse(localStorage.getItem(STORE_FIXED))||[]; }catch{ fixedData=[]; }
+  try{ castList=JSON.parse(localStorage.getItem(STORE_CASTS))||[]; }catch{ castList=[]; }
+  try{ interviewList=JSON.parse(localStorage.getItem(STORE_INTERVIEW))||[]; }catch{ interviewList=[]; }
+}
+function save(){ localStorage.setItem(STORE,JSON.stringify(data)); }
+function saveFixed(){ localStorage.setItem(STORE_FIXED,JSON.stringify(fixedData)); }
+function saveCasts(){ localStorage.setItem(STORE_CASTS,JSON.stringify(castList)); }
+function saveInterview(){ localStorage.setItem(STORE_INTERVIEW,JSON.stringify(interviewList)); }
+function pad(n){ return String(n).padStart(2,'0'); }
+function fmtKey(d){ return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate()); }
+
+function getMonday(d){
+  const t=new Date(d); t.setHours(0,0,0,0);
+  const dow=t.getDay(); t.setDate(t.getDate()-(dow===0?6:dow-1)); return t;
+}
+function addDays(d,n){ const t=new Date(d); t.setDate(t.getDate()+n); return t; }
+function getWeekDates(){ return Array.from({length:7},(_,i)=>addDays(weekStart,i)); }
+function changeWeek(dir){
+  weekStart=addDays(weekStart,dir*7);
+  render();
+  if(document.getElementById('view-timeline').classList.contains('show')) renderTimeline();
+  if(document.getElementById('panel-quick').classList.contains('on')) renderQuickDays();
+}
+
+// ── Render ──
+function render(){
+  const dates=getWeekDates();
+  const end=dates[6];
+  const wlabel=`${weekStart.getMonth()+1}/${weekStart.getDate()}（月）〜${end.getMonth()+1}/${end.getDate()}（日）`;
+  document.getElementById('week-label').textContent=wlabel;
+  const sub=document.getElementById('week-label-sub');
+  if(sub) sub.textContent=wlabel;
+
+  let zeros=0,warns=0,oks=0,total=0;
+  const tbody=document.getElementById('tbody');
+  tbody.innerHTML='';
+
+  dates.forEach((date,i)=>{
+    const key=fmtKey(date);
+    const dayName=DAYS[i];
+    const req=REQUIRED[dayName];
+    const entries=data[key]||[];
+    const count=entries.length;
+    total+=count;
+
+    let cls='c-ok';
+    if(count===0){cls='c-zero';zeros++;}
+    else if(count<req){cls='c-warn';warns++;}
+    else oks++;
+
+    const dow=date.getDay();
+    const dayCls=dow===0?'day-sun':dow===6?'day-sat':'';
+
+    const tagsHtml=entries.map(e=>
+      `<span class="cast-tag">
+        <span class="cast-name">${esc(e.name)}</span>
+        ${e.time?`<span class="cast-time">${esc(e.time)}</span>`:''}
+        <button class="cast-del" onclick="removeCast('${key}','${esc(e.name)}')">×</button>
+      </span>`
+    ).join('');
+
+    tbody.insertAdjacentHTML('beforeend',`
+      <tr>
+        <td class="day-cell ${dayCls}">
+          <div class="day-name">${dayName}</div>
+          <div class="day-date">${date.getMonth()+1}/${date.getDate()}</div>
+        </td>
+        <td>
+          <div class="cast-list">
+            ${tagsHtml}
+            <button class="add-btn" onclick="openModal('${key}','${dayName}')">＋ 追加</button>
+          </div>
+        </td>
+        <td class="count-cell"><span class="count-badge ${cls}">${count}</span></td>
+        <td class="need-cell">${req}人</td>
+      </tr>`);
+  });
+
+  document.getElementById('s-zero').textContent=zeros+'日';
+  document.getElementById('s-warn').textContent=warns+'日';
+  document.getElementById('s-ok').textContent=oks+'日';
+  document.getElementById('s-total').textContent=total+'人';
+
+  const bar=document.getElementById('alert-bar');
+  const txt=document.getElementById('alert-text');
+  const bad=zeros+warns;
+  if(bad>0){
+    const msgs=[];
+    dates.forEach((date,i)=>{
+      const key=fmtKey(date);const req=REQUIRED[DAYS[i]];
+      const c=(data[key]||[]).length;
+      if(c<req) msgs.push(`${DAYS[i]}曜（${c}/${req}人）`);
+    });
+    bar.className='alert-bar show warn';
+    txt.textContent='欠員あり：'+msgs.join('　');
+  } else if(oks===7){
+    bar.className='alert-bar show ok';
+    txt.textContent='今週はすべての日で必要人数が揃っています！';
+  } else {
+    bar.className='alert-bar';
+  }
+  updateTemplate();
+  // タイムライン表示中なら即時更新
+  if(document.getElementById('view-timeline')?.classList.contains('show')) renderTimeline();
+}
+
+function esc(s){ return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+
+// ── Template ──
+function updateTemplate(){
+  const dates=getWeekDates();
+  const lines=['【シフト希望を教えてください】',''];
+  dates.forEach((d,i)=>{
+    lines.push(`${DAYS[i]}曜  ${d.getMonth()+1}/${d.getDate()}　→　`);
+  });
+  lines.push('','▼ 記入例（時間を書いてください）');
+  lines.push(`月曜  ${weekStart.getMonth()+1}/${weekStart.getDate()}　→　19時〜24時`);
+  lines.push('（出られない日は空欄のままでOKです）');
+  document.getElementById('tmpl-text').textContent=lines.join('\n');
+}
+
+function copyTemplate(){
+  navigator.clipboard.writeText(document.getElementById('tmpl-text').textContent)
+    .then(()=>showToast('コピーしました！'));
+}
+
+// ── Parse paste ──
+function parsePaste(){
+  const text=document.getElementById('paste-in').value.trim();
+  if(!text){ showToast('テキストを貼り付けてください'); return; }
+
+  const dates=getWeekDates();
+  // 日付マップ: 前後4週(±28日)の全日付を登録して、週をまたいでも対応
+  const dateMap={};
+  const now=new Date();
+  for(let offset=-28; offset<=28; offset++){
+    const d=new Date(now); d.setDate(now.getDate()+offset); d.setHours(0,0,0,0);
+    const md=`${d.getMonth()+1}/${d.getDate()}`;
+    const dd=`${d.getDate()}日`;
+    // より新しい日付を優先（上書き）
+    dateMap[md]=fmtKey(d);
+    // 「○日」は月またぎを避けるため今月・来月を優先
+    if(!dateMap[dd] || offset>=0) dateMap[dd]=fmtKey(d);
+  }
+  const dayMap={};
+  DAYS.forEach((name,i)=>{ dayMap[name]=fmtKey(dates[i]); });
+
+  // 時間抽出（〜〜〜～～など全角半角すべて対応）
+  function extractTime(s){
+    const m=s.match(/(\d{1,2})[時:](\d{0,2})?\s*[〜～~－\-ー−]\s*(\d{1,2})[時:](\d{0,2})?/);
+    if(!m) return '';
+    const sh=m[1],sm=pad(m[2]||'0'),eh=m[3],em=pad(m[4]||'0');
+    return `${sh}:${sm}〜${eh}:${em}`;
+  }
+
+  function addEntry(key,name,time){
+    if(!key||!name) return false;
+    if(!data[key]) data[key]=[];
+    if(data[key].find(e=>e.name===name)) return false;
+    data[key].push({name,time:time||''});
+    return true;
+  }
+
+  let added=0;
+  const lines=text.split('\n').map(l=>l.trim()).filter(l=>l);
+  let currentName=null;
+
+  // 名前判定：数字・記号が少なく8文字以内
+  function looksLikeName(s){
+    if(s.length>10) return false;
+    if(/^\d/.test(s)) return false;
+    if(/[時〜～~:\/]/.test(s)) return false;
+    if(/[月火水木金土日]曜/.test(s)) return false;
+    return /[^\d\s]/.test(s);
+  }
+
+  lines.forEach(line=>{
+    const timeStr=extractTime(line);
+
+    // 日付トークンを全部抽出
+    const dateToks=[
+      ...[...line.matchAll(/(\d{1,2})\/(\d{1,2})/g)].map(m=>`${parseInt(m[1])}/${parseInt(m[2])}`),
+      ...[...line.matchAll(/(\d{1,2})日/g)].map(m=>`${parseInt(m[1])}日`),
+    ];
+    const dayChars=[...line.matchAll(/(?<![曜])([月火水木金土日])(?![曜])/g)].map(m=>m[1]);
+
+    // 先頭が名前っぽいかチェック
+    const tokens=line.split(/[\s　]+/);
+    const firstTok=tokens[0];
+
+    if(looksLikeName(firstTok) && tokens.length===1){
+      // 名前だけの行
+      currentName=firstTok;
+      return;
+    }
+
+    if(looksLikeName(firstTok) && tokens.length>1){
+      // インライン：「さくら 16日19時〜24時」
+      const name=firstTok;
+      const rest=tokens.slice(1).join(' ');
+      const t=extractTime(rest);
+      const dt=[
+        ...[...rest.matchAll(/(\d{1,2})\/(\d{1,2})/g)].map(m=>`${parseInt(m[1])}/${parseInt(m[2])}`),
+        ...[...rest.matchAll(/(\d{1,2})日/g)].map(m=>`${parseInt(m[1])}日`),
+      ];
+      const dc=[...rest.matchAll(/(?<![曜])([月火水木金土日])(?![曜])/g)].map(m=>m[1]);
+      if(dt.length>0){
+        dt.forEach(d=>{ if(addEntry(dateMap[d],name,t)) added++; });
+      } else if(dc.length>0){
+        dc.forEach(d=>{ if(addEntry(dayMap[d],name,t)) added++; });
+      }
+      currentName=name;
+      return;
+    }
+
+    // 名前なし行：前の名前に対して日付・曜日を適用
+    if(currentName){
+      if(dateToks.length>0){
+        dateToks.forEach(d=>{ if(addEntry(dateMap[d],currentName,timeStr)) added++; });
+      } else if(dayChars.length>0){
+        dayChars.forEach(d=>{ if(addEntry(dayMap[d],currentName,timeStr)) added++; });
+      }
+    }
+  });
+
+  save(); render();
+  document.getElementById('paste-in').value='';
+  showToast(`${added}件のシフトを反映しました`);
+}
+
+// ── Manual ──
+function addManual(){
+  const day=document.getElementById('m-day').value;
+  const name=(document.getElementById('m-name-sel')?.value||document.getElementById('m-name').value||'').trim();
+  const time=document.getElementById('m-time').value.trim();
+  if(!day||!name){ showToast('曜日と名前を入力してください'); return; }
+  const key=fmtKey(getWeekDates()[DAYS.indexOf(day)]);
+  if(!data[key]) data[key]=[];
+  if(!data[key].find(e=>e.name===name)) data[key].push({name,time});
+  save(); render();
+  document.getElementById('m-name').value='';
+  document.getElementById('m-time').value='';
+  document.getElementById('m-name').focus();
+  showToast(`${day}曜日に ${name} を追加しました`);
+}
+
+// ── Modal ──
+function openModal(key,dayName){
+  modalKey=key;
+  document.getElementById('modal-title').textContent=`${dayName}曜日 キャスト追加`;
+  ['modal-name','modal-start','modal-end'].forEach(id=>document.getElementById(id).value='');
+  const mns=document.getElementById('modal-name-sel'); if(mns) mns.value='';
+  document.getElementById('modal').classList.add('open');
+  setTimeout(()=>document.getElementById('modal-name').focus(),80);
+}
+function closeModal(){ document.getElementById('modal').classList.remove('open'); modalKey=null; }
+function modalOk(){
+  const name=(document.getElementById('modal-name-sel')?.value||document.getElementById('modal-name').value||'').trim();
+  if(!name||!modalKey) return;
+  const s=document.getElementById('modal-start').value.trim();
+  const e=document.getElementById('modal-end').value.trim();
+  const time=(s&&e)?`${s}〜${e}`:(s||e||'');
+  if(!data[modalKey]) data[modalKey]=[];
+  if(!data[modalKey].find(en=>en.name===name)) data[modalKey].push({name,time});
+  save(); render(); closeModal();
+}
+document.getElementById('modal').addEventListener('click',e=>{ if(e.target===e.currentTarget)closeModal(); });
+document.addEventListener('keydown',e=>{ if(e.key==='Escape')closeModal(); });
+
+// ── Remove ──
+function removeCast(key,name){
+  if(!data[key]) return;
+  data[key]=data[key].filter(e=>e.name!==name);
+  save(); render();
+}
+
+// ── Clear ──
+function clearWeek(){
+  if(!confirm('今週のシフトをすべてリセットしますか？')) return;
+  getWeekDates().forEach(d=>delete data[fmtKey(d)]);
+  save(); render(); showToast('今週のシフトをリセットしました');
+}
+
+// ── Tabs ──
+function switchTab(name){
+  ['paste','quick','manual','tmpl','fixed','casts','interview'].forEach(t=>{
+    document.getElementById('tab-'+t).classList.toggle('on',t===name);
+    document.getElementById('panel-'+t).classList.toggle('on',t===name);
+  });
+  if(name==='fixed')     renderFixed();
+  if(name==='quick')     renderQuickDays();
+  if(name==='casts')     renderCastMgmt();
+  if(name==='interview') renderInterviewList();
+}
+
+// ── Quick Week Input ──
+let quickMode = 'week'; // 'week' or 'month'
+const START_HOURS = ['--','19','20','21','22','23'];
+const END_HOURS   = ['--','23','24','25','26','27'];
+
+function setQuickMode(mode){
+  quickMode = mode;
+  document.getElementById('qm-week').classList.toggle('on', mode==='week');
+  document.getElementById('qm-month').classList.toggle('on', mode==='month');
+  renderQuickDays();
+}
+
+function getQuickDates(){
+  if(quickMode === 'week') return getWeekDates();
+  // 今月1日〜末日
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = now.getMonth();
+  const days = new Date(year, month+1, 0).getDate();
+  return Array.from({length:days}, (_,i) => new Date(year, month, i+1));
+}
+
+function buildTimeValue(idx){
+  const sh = document.getElementById(`qs-${idx}`)?.value||'--';
+  const eh = document.getElementById(`qe-${idx}`)?.value||'--';
+  const custom = document.getElementById(`qc-${idx}`)?.value?.trim()||'';
+  if(sh==='custom') return custom;
+  if(sh==='--'||eh==='--') return '';
+  return `${sh}:00〜${eh}:00`;
+}
+
+function onStartChange(idx){
+  const sh = document.getElementById(`qs-${idx}`).value;
+  const customInput = document.getElementById(`qc-${idx}`);
+  if(customInput) customInput.classList.toggle('show', sh==='custom');
+  updateRowState(idx);
+}
+
+function updateRowState(idx){
+  const val = buildTimeValue(idx);
+  const row = document.getElementById('qrow-'+idx);
+  if(row) row.classList.toggle('has-time', val.length > 0);
+}
+
+function clearQuickTime(idx){
+  const ss = document.getElementById(`qs-${idx}`);
+  const es = document.getElementById(`qe-${idx}`);
+  const cc = document.getElementById(`qc-${idx}`);
+  if(ss) ss.value='--';
+  if(es) es.value='--';
+  if(cc){ cc.value=''; cc.classList.remove('show'); }
+  document.getElementById('qrow-'+idx)?.classList.remove('has-time');
+}
+
+function applyPreset(timeStr){
+  // 入力されている日数をカウントして確認
+  const dates = getQuickDates();
+  const filled = dates.filter((_,i)=>buildTimeValue(i).length>0).length;
+  const msg = filled>0
+    ? `入力済みの${filled}日分を「${timeStr}」で上書きしますか？`
+    : null;
+  if(msg && !confirm(msg)) return;
+
+  const parts = timeStr.split('〜');
+  const sh = parts[0].replace(':00','');
+  const eh = parts[1].replace(':00','');
+
+  dates.forEach((_,i)=>{
+    const ss = document.getElementById(`qs-${i}`);
+    const es = document.getElementById(`qe-${i}`);
+    if(ss) ss.value = sh;
+    if(es) es.value = eh;
+    updateRowState(i);
+  });
+}
+
+function renderQuickDays(){
+  const dates = getQuickDates();
+  const container = document.getElementById('quick-days-form');
+  const name = (document.getElementById('q-name-sel')?.value||document.getElementById('q-name').value||'').trim();
+
+  const startOpts = START_HOURS.map(h=>
+    `<option value="${h}">${h==='--'?'--':h+'時'}</option>`
+  ).join('') + '<option value="custom">手入力</option>';
+
+  const endOpts = END_HOURS.map(h=>
+    `<option value="${h}">${h==='--'?'--':parseInt(h)>=24?`翌${parseInt(h)-24}時`:h+'時'}</option>`
+  ).join('') + '<option value="custom">手入力</option>';
+
+  let html = '<div class="quick-days">';
+  dates.forEach((date, i) => {
+    const dow = date.getDay();
+    const dayName = ['日','月','火','水','木','金','土'][dow];
+    const dayCls = dow===0?'sun':dow===6?'sat':'';
+    const dateStr = `${date.getMonth()+1}/${date.getDate()}`;
+    const key = fmtKey(date);
+    const existing = name ? (data[key]||[]).find(e=>e.name===name) : null;
+    const existingTime = existing ? existing.time : '';
+
+    // 既存時間をパース
+    let defSh='--', defEh='--';
+    if(existingTime){
+      const m = existingTime.match(/(\d{1,2}):?(\d{0,2})[〜～](\d{1,2})/);
+      if(m){ defSh=m[1]; defEh=m[3]; }
+    }
+    const hasSel = defSh!=='--' && START_HOURS.includes(defSh) && END_HOURS.includes(defEh);
+    const selSh = hasSel ? defSh : (existingTime?'custom':'--');
+    const selEh = hasSel ? defEh : (existingTime?'custom':'--');
+
+    html += `
+      <div class="quick-day-row${existingTime?' has-time':''}" id="qrow-${i}">
+        <div class="quick-day-name ${dayCls}">${dayName}</div>
+        <div class="quick-day-date">${dateStr}</div>
+        <div class="time-selector">
+          <select class="time-sel" id="qs-${i}" onchange="onStartChange(${i})">
+            ${START_HOURS.map(h=>`<option value="${h}"${h===selSh?' selected':''}>${h==='--'?'--':h+'時'}</option>`).join('')}
+            <option value="custom"${selSh==='custom'?' selected':''}>手入力</option>
+          </select>
+          <span class="time-sep-txt">〜</span>
+          <select class="time-sel" id="qe-${i}" onchange="updateRowState(${i})">
+            ${END_HOURS.map(h=>`<option value="${h}"${h===selEh?' selected':''}>${h==='--'?'--':parseInt(h)>=24?'翌'+(parseInt(h)-24)+'時':h+'時'}</option>`).join('')}
+            <option value="custom"${selEh==='custom'?' selected':''}>手入力</option>
+          </select>
+          <input class="time-custom-input${selSh==='custom'?' show':''}" id="qc-${i}" type="text"
+            placeholder="例:19:30〜24:30" value="${hasSel?'':existingTime}"
+            oninput="updateRowState(${i})">
+        </div>
+        <button class="quick-time-clear" onclick="clearQuickTime(${i})" title="クリア">×</button>
+      </div>`;
+  });
+  html += '</div>';
+  container.innerHTML = html;
+}
+
+function applyQuick(){
+  const name = (document.getElementById('q-name-sel')?.value||document.getElementById('q-name').value||'').trim();
+  if(!name){ showToast('キャストを選択してください'); return; }
+  const dates = getQuickDates();
+  let added=0, updated=0;
+  dates.forEach((date, i) => {
+    const time = buildTimeValue(i);
+    const key = fmtKey(date);
+    if(time){
+      if(!data[key]) data[key]=[];
+      const existing = data[key].find(e=>e.name===name);
+      if(existing){
+        if(existing.time !== time){ existing.time=time; updated++; }
+      } else {
+        data[key].push({name, time}); added++;
+      }
+    }
+  });
+  save(); render();
+  renderQuickDays();
+  showToast(`${name}：${added}日追加・${updated}日更新しました`);
+}
+
+// ── Fixed Shift ──
+function renderFixed(){
+  const el=document.getElementById('fixed-list');
+  if(!fixedData.length){
+    el.innerHTML='<div class="fixed-empty">固定シフトはまだ登録されていません</div>';
+    return;
+  }
+  el.innerHTML=fixedData.map(f=>`
+    <div class="fixed-item">
+      <div class="fixed-item-name">${esc(f.name)}</div>
+      <div class="fixed-item-days">${f.days.map(d=>`<span class="fixed-day-tag">${d}</span>`).join('')}</div>
+      <div class="fixed-item-time">${f.time||'時間未設定'}</div>
+      <button class="fixed-item-del" onclick="deleteFixed(${f.id})">×</button>
+    </div>`).join('');
+}
+
+function addFixed(){
+  const name=(document.getElementById('fx-name-sel')?.value||document.getElementById('fx-name').value||'').trim();
+  const days=[...document.querySelectorAll('.fx-day-chk input:checked')].map(el=>el.value);
+  const time=document.getElementById('fx-time').value.trim();
+  if(!name){ showToast('名前を入力してください'); return; }
+  if(!days.length){ showToast('曜日を選択してください'); return; }
+  fixedData.push({id:Date.now(), name, days, time});
+  saveFixed();
+  // 入力リセット
+  document.getElementById('fx-name').value='';
+  const fxsel=document.getElementById('fx-name-sel'); if(fxsel) fxsel.value='';
+  document.getElementById('fx-time').value='';
+  document.querySelectorAll('.fx-day-chk input').forEach(el=>el.checked=false);
+  renderFixed();
+  showToast(`${name} の固定シフトを登録しました`);
+}
+
+function deleteFixed(id){
+  if(!confirm('この固定シフトを削除しますか？')) return;
+  fixedData=fixedData.filter(f=>f.id!==id);
+  saveFixed(); renderFixed();
+}
+
+function applyFixed(){
+  if(!fixedData.length){ showToast('固定シフトが登録されていません'); return; }
+  const dates=getWeekDates();
+  const dayMap={};
+  DAYS.forEach((name,i)=>{ dayMap[name]=fmtKey(dates[i]); });
+  let added=0;
+  fixedData.forEach(f=>{
+    f.days.forEach(d=>{
+      const key=dayMap[d];
+      if(!key) return;
+      if(!data[key]) data[key]=[];
+      if(!data[key].find(e=>e.name===f.name)){
+        data[key].push({name:f.name, time:f.time||''});
+        added++;
+      }
+    });
+  });
+  save(); render();
+  showToast(`${added}件の固定シフトを今週に反映しました`);
+}
+
+// ── Cast Management ──
+const AV_COLORS=[
+  {bg:'#2a1208',fg:'#e88'},
+  {bg:'#0a1a28',fg:'#7ab'},
+  {bg:'#0a1f18',fg:'#6ca'},
+  {bg:'#1a0a2a',fg:'#caa'},
+  {bg:'#1a1a08',fg:'#cc9'},
+];
+function castColor(idx){ return AV_COLORS[idx%AV_COLORS.length]; }
+
+function castOptions(selectedName='', emptyLabel='キャストを選択'){
+  const opts=[`<option value="">${emptyLabel}</option>`];
+  const active=castList.filter(c=>c.status==='active'||c.status==='trial'||c.status==='named');
+  active.forEach(c=>{
+    opts.push(`<option value="${esc(c.name)}"${c.name===selectedName?' selected':''}>${esc(c.name)}</option>`);
+  });
+  if(!active.length) opts.push('<option value="" disabled>（登録なし）</option>');
+  return opts.join('');
+}
+
+function refreshAllCastSelects(){
+  // 週間入力のプルダウン
+  const qsel=document.getElementById('q-name-sel');
+  if(qsel){ const cur=qsel.value; qsel.innerHTML=castOptions(cur,'キャストを選択'); }
+  // 手動入力
+  const msel=document.getElementById('m-name-sel');
+  if(msel){ const cur=msel.value; msel.innerHTML=castOptions(cur,'キャストを選択'); }
+  // 固定シフト
+  const fsel=document.getElementById('fx-name-sel');
+  if(fsel){ const cur=fsel.value; fsel.innerHTML=castOptions(cur,'キャストを選択'); }
+  // モーダル
+  const mosel=document.getElementById('modal-name-sel');
+  if(mosel){ const cur=mosel.value; mosel.innerHTML=castOptions(cur,'キャストを選択'); }
+}
+
+function renderCastMgmt(){
+  const el=document.getElementById('cast-mgmt-list');
+  if(!castList.length){
+    el.innerHTML='<div class="cast-empty">まだキャストが登録されていません</div>';
+    return;
+  }
+  el.innerHTML='<div class="cast-mgmt-grid" id="cast-drag-grid">'+castList.map((c,i)=>{
+    const col=castColor(i);
+    return `<div class="cast-card-mgmt" draggable="true" data-id="${c.id}"
+      ondragstart="onDragStart(event,${c.id})"
+      ondragover="onDragOver(event)"
+      ondragleave="onDragLeave(event)"
+      ondrop="onDrop(event,${c.id})"
+      ondragend="onDragEnd(event)">
+      <div class="drag-handle" title="ドラッグで並び替え">⠿</div>
+      <div class="cast-card-avatar" style="background:${col.bg};color:${col.fg}">${c.name.slice(0,2)}</div>
+      <div class="cast-card-info">
+        <div class="cast-card-name">${esc(c.name)}</div>
+        <div class="cast-card-sub">${c.area||'住まい未設定'}</div>
+        <span class="badge-status ${c.status==='active'?'badge-active':c.status==='trial'?'badge-trial':c.status==='named'?'badge-named':'badge-rest'}" style="cursor:pointer" onclick="toggleCastStatus(${c.id})">${c.status==='active'?'在籍中':c.status==='trial'?'体験入店中':c.status==='named'?'指名出勤のみ':'休止中'}</span>
+      </div>
+      <button class="cast-card-del" onclick="deleteCastMgmt(${c.id})">×</button>
+    </div>`;
+  }).join('')+'</div>';
+}
+
+function addCastMgmt(){
+  const name=document.getElementById('cm-name').value.trim();
+  const area=document.getElementById('cm-area').value.trim();
+  if(!name){ showToast('源氏名を入力してください'); return; }
+  if(castList.find(c=>c.name===name)){ showToast('同じ名前がすでに登録されています'); return; }
+  castList.push({id:Date.now(), name, area, status:'active'});
+  saveCasts();
+  document.getElementById('cm-name').value='';
+  document.getElementById('cm-area').value='';
+  renderCastMgmt();
+  refreshAllCastSelects();
+  showToast(`${name} を登録しました`);
+}
+
+function deleteCastMgmt(id){
+  const c=castList.find(x=>x.id===id);
+  if(!c||!confirm(`${c.name} を削除しますか？`)) return;
+  castList=castList.filter(x=>x.id!==id);
+  saveCasts(); renderCastMgmt(); refreshAllCastSelects();
+}
+
+function toggleCastStatus(id){
+  const c=castList.find(x=>x.id===id);
+  if(!c) return;
+  // active → trial → rest → active のサイクル
+  c.status = c.status==='active'?'trial': c.status==='trial'?'named': c.status==='named'?'rest':'active';
+  saveCasts(); renderCastMgmt(); refreshAllCastSelects();
+}
+
+// ── Interview ──
+function renderInterviewList(){
+  const el=document.getElementById('interview-list');
+  if(!interviewList.length){
+    el.innerHTML='<div class="interview-empty">面接予定はまだ登録されていません</div>';
+    return;
+  }
+  const sorted=[...interviewList].sort((a,b)=>a.date.localeCompare(b.date)||a.start.localeCompare(b.start));
+  el.innerHTML='<div class="interview-list">'+sorted.map(iv=>{
+    const d=new Date(iv.date+'T00:00:00');
+    const dow=['日','月','火','水','木','金','土'][d.getDay()];
+    const dateStr=`${d.getMonth()+1}/${d.getDate()}(${dow})`;
+    return `<div class="interview-item">
+      <div class="interview-dot"></div>
+      <div class="interview-date">${dateStr}</div>
+      <div class="interview-time">${iv.start}〜${iv.end}</div>
+      <div class="interview-name">${esc(iv.name)}</div>
+      <button class="interview-del" onclick="deleteInterview(${iv.id})">×</button>
+    </div>`;
+  }).join('')+'</div>';
+}
+
+function addInterview(){
+  const date  = document.getElementById('iv-date').value;
+  const start = document.getElementById('iv-start').value;
+  const end   = document.getElementById('iv-end').value;
+  const name  = document.getElementById('iv-name').value.trim();
+  if(!date)  { showToast('日付を入力してください'); return; }
+  if(!start) { showToast('開始時間を選択してください'); return; }
+  if(!end)   { showToast('終了時間を選択してください'); return; }
+  if(!name)  { showToast('応募者名を入力してください'); return; }
+  interviewList.push({id:Date.now(), date, start, end, name});
+  saveInterview();
+  document.getElementById('iv-name').value='';
+  renderInterviewList();
+  // タイムライン表示中なら即更新
+  if(document.getElementById('view-timeline').classList.contains('show')) renderTimeline();
+  showToast(`${name} さんの面接予定を登録しました`);
+}
+
+function deleteInterview(id){
+  const iv=interviewList.find(x=>x.id===id);
+  if(!iv||!confirm(`${iv.name} さんの面接予定を削除しますか？`)) return;
+  interviewList=interviewList.filter(x=>x.id!==id);
+  saveInterview(); renderInterviewList();
+  if(document.getElementById('view-timeline').classList.contains('show')) renderTimeline();
+}
+
+// ── Drag & Drop (Cast) ──
+let dragSrcId = null;
+
+function onDragStart(e, id){
+  dragSrcId = id;
+  e.currentTarget.classList.add('dragging');
+  e.dataTransfer.effectAllowed = 'move';
+}
+function onDragOver(e){
+  e.preventDefault();
+  e.dataTransfer.dropEffect = 'move';
+  e.currentTarget.classList.add('drag-over');
+}
+function onDragLeave(e){
+  e.currentTarget.classList.remove('drag-over');
+}
+function onDrop(e, targetId){
+  e.preventDefault();
+  e.currentTarget.classList.remove('drag-over');
+  if(dragSrcId === targetId) return;
+  const srcIdx = castList.findIndex(c=>c.id===dragSrcId);
+  const tgtIdx = castList.findIndex(c=>c.id===targetId);
+  if(srcIdx<0||tgtIdx<0) return;
+  const [moved] = castList.splice(srcIdx, 1);
+  castList.splice(tgtIdx, 0, moved);
+  saveCasts(); renderCastMgmt(); refreshAllCastSelects();
+}
+function onDragEnd(e){
+  e.currentTarget.classList.remove('dragging');
+  document.querySelectorAll('.cast-card-mgmt').forEach(el=>el.classList.remove('drag-over'));
+  dragSrcId = null;
+}
+
+// ── Toast ──
+let toastTimer;
+function showToast(msg){
+  const t=document.getElementById('toast');
+  t.textContent=msg; t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer=setTimeout(()=>t.classList.remove('show'),2800);
+}
+
+// ── View switch ──
+let currentView = 'table';
+function switchView(v){
+  currentView = v;
+  document.getElementById('vt-table').classList.toggle('on', v==='table');
+  document.getElementById('vt-timeline').classList.toggle('on', v==='timeline');
+  document.getElementById('view-table').classList.toggle('hidden', v!=='table');
+  document.getElementById('view-timeline').classList.toggle('show', v==='timeline');
+  if(v==='timeline') renderTimeline();
+}
+
+// ── Timeline ──
+// 営業時間帯: 17時〜翌3時(27時) を表示
+const TL_START = 19;
+const TL_END   = 27; // 翌3時=27
+const TL_HOURS = TL_END - TL_START; // 8時間
+
+const BAR_COLORS = ['bc0','bc1','bc2','bc3','bc4','bc5','bc6','bc7'];
+const castColorMap = {};
+let colorIdx = 0;
+function castColor(name){
+  if(!castColorMap[name]){ castColorMap[name]=BAR_COLORS[colorIdx%BAR_COLORS.length]; colorIdx++; }
+  return castColorMap[name];
+}
+
+function parseHour(str){
+  if(!str) return null;
+  const m = str.match(/(\d{1,2})[時:]/);
+  if(!m) return null;
+  let h = parseInt(m[1]);
+  // 深夜0〜6時は24〜30として扱う（翌日）
+  if(h >= 0 && h <= 6) h += 24;
+  return h;
+}
+
+function splitTime(timeStr){
+  // 〜〜〜～など全種類対応
+  return timeStr.split(/[〜～~－\-ー−]/);
+}
+
+function renderTimeline(){
+  const dates = getWeekDates();
+  const hours = Array.from({length: TL_HOURS+1}, (_,i) => TL_START+i);
+
+  let html = '';
+  // ヘッダー行
+  html += '<div style="display:flex;border-bottom:0.5px solid var(--border);background:var(--surface2);">';
+  html += '<div style="min-width:80px;flex-shrink:0;padding:8px 10px;font-size:11px;color:var(--text2);border-right:0.5px solid var(--border);">日付</div>';
+  html += '<div style="flex:1;display:flex;overflow:hidden;">';
+  hours.forEach(h => {
+    const label = h >= 24 ? `翌${h-24}時` : `${h}時`;
+    html += `<div style="flex:1;font-size:10px;color:var(--text3);text-align:center;padding:8px 0;border-right:0.5px solid var(--border);min-width:0;">${label}</div>`;
+  });
+  html += '</div></div>';
+
+  dates.forEach((date,i)=>{
+    const key = fmtKey(date);
+    const dayName = DAYS[i];
+    const req = REQUIRED[dayName];
+    const entries = data[key] || [];
+    const count = entries.length;
+    const dow = date.getDay();
+    const dayCls = dow===0?'day-sun':dow===6?'day-sat':'';
+
+    // 各バーを積み上げるためにrow高さを動的に
+    const hasTime = entries.some(e=>e.time);
+    const noTimeCasts = entries.filter(e=>!e.time);
+    const timedCasts  = entries.filter(e=>e.time);
+
+    // 積み上げバーの高さ
+    const barH = 22;
+    const barGap = 4;
+    const dayInterviewCount = interviewList.filter(iv=>iv.date===key).length;
+    const rowH = Math.max(44, (timedCasts.length+dayInterviewCount)*(barH+barGap)+barGap + (noTimeCasts.length>0?24:0) + 12);
+
+    html += `<div style="display:flex;border-bottom:0.5px solid var(--border);min-height:${rowH}px;">`;
+    // 日付ラベル
+    html += `<div class="${dayCls}" style="min-width:80px;flex-shrink:0;padding:8px 10px;border-right:0.5px solid var(--border);display:flex;flex-direction:column;justify-content:center;">
+      <div class="tl-day"><div class="dn">${dayName}</div><div class="dd">${date.getMonth()+1}/${date.getDate()}</div></div>
+    </div>`;
+
+    // キャンバス
+    html += `<div style="flex:1;position:relative;min-height:${rowH}px;">`;
+
+    // グリッド線
+    for(let g=0;g<=TL_HOURS;g++){
+      const pct = (g/TL_HOURS)*100;
+      html += `<div style="position:absolute;top:0;bottom:0;left:${pct}%;width:0.5px;background:var(--border);"></div>`;
+    }
+
+    // 面接バー（キャストバーの下に積み上げ）
+    const dayInterviews = interviewList.filter(iv=>iv.date===key);
+    dayInterviews.forEach((iv,bi)=>{
+      const sh=parseHour(iv.start); const eh=parseHour(iv.end);
+      if(sh===null||eh===null) return;
+      const cs=Math.max(sh,TL_START); const ce=Math.min(eh,TL_END);
+      if(cs>=ce) return;
+      const left=((cs-TL_START)/TL_HOURS)*100;
+      const width=((ce-cs)/TL_HOURS)*100;
+      const top=barGap+bi*(barH+barGap);
+      html+=`<div class="tl-bar tl-bar-interview" style="left:${left}%;width:${width}%;top:${top}px;height:${barH}px;" title="面接：${iv.name} ${iv.start}〜${iv.end}">
+        <span class="tl-bar-name">面接</span>
+        <span class="tl-bar-time">${esc(iv.name)} ${iv.start}〜${iv.end}</span>
+      </div>`;
+    });
+
+    // 時間あるキャストのバー（縦に積み上げ・面接バーの下から）
+    const ivCount=dayInterviews.length;
+    timedCasts.forEach((e,bi)=>{
+      const parts = splitTime(e.time);
+      const sh = parseHour(parts[0]);
+      const eh = parseHour(parts[1]);
+      if(sh===null || eh===null) return;
+      const clamped_s = Math.max(sh, TL_START);
+      const clamped_e = Math.min(eh, TL_END);
+      if(clamped_s >= clamped_e) return;
+      const left  = ((clamped_s - TL_START) / TL_HOURS)*100;
+      const width = ((clamped_e - clamped_s) / TL_HOURS)*100;
+      const top = barGap + (bi+ivCount)*(barH+barGap);
+      const cc = castColor(e.name);
+      html += `<div class="tl-bar ${cc}" style="left:${left}%;width:${width}%;top:${top}px;height:${barH}px;" title="${e.name} ${e.time}">
+        <span class="tl-bar-name">${e.name}</span>
+        <span class="tl-bar-time">${e.time}</span>
+      </div>`;
+    });
+
+    // 時間なしキャスト（下部にテキスト表示）
+    if(noTimeCasts.length>0){
+      const top = timedCasts.length*(barH+barGap)+barGap;
+      html += `<div style="position:absolute;left:6px;right:6px;top:${top}px;display:flex;flex-wrap:wrap;gap:5px;align-items:center;">`;
+      noTimeCasts.forEach(e=>{
+        html += `<span class="tl-dot-tag"><span class="tl-dot"></span>${e.name}</span>`;
+      });
+      html += '</div>';
+    }
+
+    // 欠員バッジ
+    if(count < req){
+      const badgeTxt = count===0 ? '未定' : `${count}/${req}人`;
+      html += `<div style="position:absolute;right:8px;top:50%;transform:translateY(-50%);font-size:10px;color:var(--warn);background:var(--warn-dim);border-radius:99px;padding:2px 8px;white-space:nowrap;">${badgeTxt}</div>`;
+    }
+
+    html += '</div></div>';
+  });
+
+  document.getElementById('tl-inner').innerHTML = html;
+}
+
+load(); render(); refreshAllCastSelects(); checkSession();
+</script>
+</body>
+</html>
